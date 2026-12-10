@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>犬生模擬｜領養前適配評估</title>
+<style>
+  :root {
+    --bg: #f8f4ef;
+    --card: #ffffff;
+    --accent: #e07a5f;
+    --accent-dark: #c45c41;
+    --text: #3d405b;
+    --sub: #6d6875;
+    --good: #81b29a;
+    --warn: #f2cc8f;
+    --bad: #e07a5f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 12px;
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+  }
+  h1 { font-size: 1.4rem; text-align: center; margin: 16px 0 8px; }
+  h2 { font-size: 1.15rem; margin-bottom: 8px; }
+  .sub { color: var(--sub); font-size: 0.9rem; text-align: center; margin-bottom: 16px; }
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .dog-list { display: flex; flex-direction: column; gap: 10px; }
+  .dog-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px; border-radius: 12px; background: #fafafa;
+    cursor: pointer; border: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  .dog-item:active { transform: scale(0.98); }
+  .dog-item.selected { border-color: var(--accent); background: #fff5f2; }
+  .dog-avatar {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: #eee; display: flex; align-items: center; justify-content: center;
+    font-size: 1.8rem; flex-shrink: 0;
+  }
+  .dog-info h3 { font-size: 1rem; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .tag {
+    font-size: 0.7rem; background: #eee; padding: 2px 8px; border-radius: 999px; color: var(--sub);
+  }
+  .tag.puppy { background: #ffe8d6; }
+  .tag.adult { background: #e0f2fe; }
+  .tag.senior { background: #f3e8ff; }
+  button {
+    width: 100%; padding: 14px; border: none; border-radius: 12px;
+    background: var(--accent); color: white; font-size: 1rem; font-weight: 600;
+    cursor: pointer; margin-top: 8px;
+  }
+  button:active { background: var(--accent-dark); }
+  button.secondary { background: #eee; color: var(--text); }
+  .progress {
+    height: 6px; background: #eee; border-radius: 3px; margin: 12px 0;
+    overflow: hidden;
+  }
+  .progress-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s; }
+  .status-bar {
+    display: flex; justify-content: space-between; font-size: 0.85rem;
+    margin-bottom: 12px; color: var(--sub);
+  }
+  .scene {
+    font-size: 1.05rem; margin-bottom: 16px; min-height: 60px;
+  }
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+  .action-btn {
+    text-align: left; padding: 12px 16px; background: #f8f8f8;
+    border: 1px solid #eee; border-radius: 10px; font-size: 0.95rem;
+  }
+  .feedback {
+    margin-top: 12px; padding: 12px; border-radius: 10px; font-size: 0.9rem;
+    background: #f0fdf4; color: #166534;
+  }
+  .feedback.warn { background: #fffbeb; color: #92400e; }
+  .feedback.bad { background: #fef2f2; color: #991b1b; }
+  .report-score {
+    text-align: center; font-size: 2.5rem; font-weight: 700; color: var(--accent);
+    margin: 8px 0;
+  }
+  .metric { margin: 10px 0; }
+  .metric-label { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; }
+  .bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; }
+  .hidden { display: none; }
+  .phase-badge {
+    display: inline-block; background: var(--accent); color: white;
+    font-size: 0.75rem; padding: 2px 10px; border-radius: 999px; margin-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div id="select-screen">
+  <h1>犬生模擬</h1>
+  <p class="sub">選擇一隻收容所的狗，進行領養前適配體驗<br>AI 將根據你的照顧方式評估匹配度</p>
+  <div class="dog-list" id="dog-list"></div>
+  <button id="start-btn" disabled>開始試養</button>
+</div>
+
+<div id="sim-screen" class="hidden">
+  <div class="status-bar">
+    <span id="day-label">第 1 天</span>
+    <span id="match-label">匹配度 --</span>
+  </div>
+  <div class="progress"><div class="progress-bar" id="progress"></div></div>
+  <div class="card">
+    <span class="phase-badge" id="phase-badge">幼年期</span>
+    <div class="scene" id="scene-text"></div>
+    <div class="actions" id="actions"></div>
+    <div id="feedback" class="feedback hidden"></div>
+  </div>
+</div>
+
+<div id="report-screen" class="hidden">
+  <h1>適配評估報告</h1>
+  <div class="card">
+    <div id="report-dog" style="text-align:center; font-size:1.1rem; margin-bottom:8px;"></div>
+    <div class="report-score" id="total-score">--</div>
+    <div style="text-align:center; color:var(--sub); margin-bottom:16px;" id="verdict"></div>
+    <div id="metrics"></div>
+    <div id="advice" style="margin-top:16px; font-size:0.95rem;"></div>
+  </div>
+  <button onclick="location.reload()">重新選擇</button>
+</div>
+
+<script>
+const dogs = [
+  {
+    id: "p1", name: "小米", type: "puppy", emoji: "🐶",
+    age: "幼犬 3個月",
+    tags: ["高能量", "愛破壞", "需訓練"],
+    personality: { energy: 0.9, cling: 0.6, destruct: 0.85, alone: 0.3, train: 0.4 },
+    fullLife: true
+  },
+  {
+    id: "p2", name: "豆豆", type: "puppy", emoji: "🐕",
+    age: "幼犬 4個月",
+    tags: ["超黏人", "分離焦慮", "溫順"],
+    personality: { energy: 0.7, cling: 0.95, destruct: 0.4, alone: 0.15, train: 0.7 },
+    fullLife: true
+  },
+  {
+    id: "a1", name: "阿福", type: "adult", emoji: "🦮",
+    age: "成犬 2歲",
+    tags: ["獨立", "偶爾不理人", "穩定"],
+    personality: { energy: 0.5, cling: 0.3, destruct: 0.2, alone: 0.8, train: 0.6 },
+    fullLife: false
+  },
+  {
+    id: "a2", name: "黑糖", type: "adult", emoji: "🐕‍🦺",
+    age: "成犬 3歲",
+    tags: ["警戒心高", "資源守護", "需時間建立信任"],
+    personality: { energy: 0.6, cling: 0.4, destruct: 0.3, alone: 0.5, train: 0.45, wary: 0.8 },
+    fullLife: false
+  },
+  {
+    id: "s1", name: "黃金", type: "senior", emoji: "🐕",
+    age: "老犬 8歲",
+    tags: ["低能量", "醫療需求高", "溫和"],
+    personality: { energy: 0.25, cling: 0.7, destruct: 0.1, alone: 0.6, medical: 0.9 },
+    seniorOnly: true
+  },
+  {
+    id: "s2", name: "老白", type: "senior", emoji: "🐶",
+    age: "老犬 9歲",
+    tags: ["關節問題", "仍想散步", "需細心照顧"],
+    personality: { energy: 0.4, cling: 0.5, destruct: 0.1, alone: 0.7, medical: 0.75 },
+    seniorOnly: true
+  }
+];
+
+let state = {
+  dog: null,
+  day: 1,
+  maxDay: 14,
+  phase: "幼年期",
+  match: 70,
+  scores: { match: 0, stability: 0, commitment: 0 },
+  history: [],
+  sceneIndex: 0
+};
+
+const scenes = {
+  puppy: [
+    { phase: "幼年期", text: "小米在客廳亂尿尿了，看起來有點愧疚地看著你。", actions: [
+      { text: "耐心清理並帶去正確位置教導", effect: { match: 8, train: 5 } },
+      { text: "大聲責備後清理", effect: { match: -5 } },
+      { text: "先忽略，晚點再處理", effect: { match: -8, destruct: 3 } }
+    ]},
+    { phase: "幼年期", text: "牠把沙發套咬破了一個洞，正在甩尾巴邀請你玩。", actions: [
+      { text: "拿出玩具轉移注意力並陪玩", effect: { match: 7, energy: -5 } },
+      { text: "把牠關進笼子懲罰", effect: { match: -6 } },
+      { text: "不管牠，繼續做自己的事", effect: { match: -4 } }
+    ]},
+    { phase: "幼年期", text: "晚上牠一直叫，似乎不想一個人睡。", actions: [
+      { text: "讓牠在旁邊睡，輕聲安撫", effect: { match: 6, cling: 3 } },
+      { text: "堅持讓牠自己睡，不回應", effect: { match: 2, alone: 4 } },
+      { text: "起床陪牠玩到累", effect: { match: 4, energy: -3 } }
+    ]},
+    { phase: "成年日常", text: "現在模擬牠成年後的日常。牠精力仍旺盛，要求長時間散步。", actions: [
+      { text: "帶牠去公園跑30分鐘以上", effect: { match: 8 } },
+      { text: "只在社區繞一圈", effect: { match: 2 } },
+      { text: "今天太累，改天再補", effect: { match: -6 } }
+    ]},
+    { phase: "老年階段", text: "進入老年模擬。牠行動變慢，散步後顯得疲憊，獸醫提醒可能需要關節保養。", actions: [
+      { text: "縮短散步但增加次數，並記錄健康狀況", effect: { match: 9, commitment: 8 } },
+      { text: "維持原本運動量", effect: { match: 1 } },
+      { text: "覺得太麻煩，減少出門", effect: { match: -7, commitment: -5 } }
+    ]}
+  ],
+  adult: [
+    { phase: "成犬日常", text: "阿福對你的呼喚沒什麼反應，自己在角落休息。", actions: [
+      { text: "尊重牠的空間，稍後再互動", effect: { match: 6 } },
+      { text: "一直叫牠過來，堅持互動", effect: { match: -3 } },
+      { text: "拿出零食引誘", effect: { match: 4 } }
+    ]},
+    { phase: "成犬日常", text: "有陌生人靠近時，牠低吼並站到你前面。", actions: [
+      { text: "冷靜拉開距離，事後給予安撫與獎勵", effect: { match: 7 } },
+      { text: "大聲制止牠", effect: { match: -5 } },
+      { text: "不管牠，讓情況自己發展", effect: { match: -4 } }
+    ]},
+    { phase: "成犬日常", text: "牠對基本指令反應不一致，有時聽有時不聽。", actions: [
+      { text: "用正向方式重新建立指令連結", effect: { match: 6 } },
+      { text: "放棄訓練，覺得沒救了", effect: { match: -6 } },
+      { text: "只用零食賄賂", effect: { match: 2 } }
+    ]}
+  ],
+  senior: [
+    { phase: "老年試養", text: "黃金走路時明顯跛行，獸醫預估每月關節與檢查費用約 3000–5000 元。", actions: [
+      { text: "接受費用，調整居家環境方便牠行動", effect: { match: 9, commitment: 10 } },
+      { text: "覺得負擔重，考慮是否繼續", effect: { match: -2 } },
+      { text: "先觀察再說", effect: { match: 1 } }
+    ]},
+    { phase: "老年試養", text: "牠不像年輕狗那麼活潑，大多時間在睡覺，偶爾想要短暫陪伴。", actions: [
+      { text: "主動製造安靜的陪伴時間", effect: { match: 7 } },
+      { text: "覺得無聊，減少互動", effect: { match: -5 } },
+      { text: "試著強迫牠多運動", effect: { match: -3 } }
+    ]},
+    { phase: "老年試養", text: "夜間牠起來喝水或上廁所的次數變多。", actions: [
+      { text: "調整作息配合，並設置方便設施", effect: { match: 8, commitment: 7 } },
+      { text: "覺得影響睡眠，有點煩", effect: { match: -4 } },
+      { text: "把水碗收起來減少夜間活動", effect: { match: -6 } }
+    ]}
+  ]
+};
+
+function init() {
+  const list = document.getElementById("dog-list");
+  dogs.forEach(d => {
+    const el = document.createElement("div");
+    el.className = "dog-item";
+    el.innerHTML = `
+      <div class="dog-avatar">${d.emoji}</div>
+      <div class="dog-info">
+        <h3>${d.name} <span style="font-weight:400;color:var(--sub);font-size:0.85rem">${d.age}</span></h3>
+        <div class="tags">${d.tags.map(t => `<span class="tag ${d.type}">${t}</span>`).join("")}</div>
+      </div>
+    `;
+    el.onclick = () => selectDog(d, el);
+    list.appendChild(el);
+  });
+  document.getElementById("start-btn").onclick = startSim;
+}
+
+function selectDog(dog, el) {
+  document.querySelectorAll(".dog-item").forEach(i => i.classList.remove("selected"));
+  el.classList.add("selected");
+  state.dog = dog;
+  document.getElementById("start-btn").disabled = false;
+}
+
+function startSim() {
+  document.getElementById("select-screen").classList.add("hidden");
+  document.getElementById("sim-screen").classList.remove("hidden");
+  
+  if (state.dog.seniorOnly) {
+    state.maxDay = 5;
+    state.sceneList = scenes.senior;
+  } else if (state.dog.type === "puppy") {
+    state.maxDay = 8;
+    state.sceneList = scenes.puppy;
+  } else {
+    state.maxDay = 6;
+    state.sceneList = scenes.adult;
+  }
+  state.day = 1;
+  state.sceneIndex = 0;
+  state.match = 65;
+  nextScene();
+}
+
+function nextScene() {
+  if (state.sceneIndex >= state.sceneList.length) {
+    showReport();
+    return;
+  }
+  const scene = state.sceneList[state.sceneIndex];
+  document.getElementById("phase-badge").textContent = scene.phase;
+  document.getElementById("scene-text").textContent = scene.text.replace("小米", state.dog.name).replace("阿福", state.dog.name).replace("黃金", state.dog.name);
+  document.getElementById("day-label").textContent = `體驗 ${state.sceneIndex + 1} / ${state.sceneList.length}`;
+  document.getElementById("progress").style.width = `${(state.sceneIndex / state.sceneList.length) * 100}%`;
+  document.getElementById("match-label").textContent = `匹配度 ${Math.round(state.match)}`;
+  document.getElementById("feedback").classList.add("hidden");
+
+  const actionsDiv = document.getElementById("actions");
+  actionsDiv.innerHTML = "";
+  scene.actions.forEach(a => {
+    const btn = document.createElement("button");
+    btn.className = "action-btn";
+    btn.textContent = a.text;
+    btn.onclick = () => chooseAction(a);
+    actionsDiv.appendChild(btn);
+  });
+}
+
+function chooseAction(action) {
+  const eff = action.effect;
+  state.match = Math.max(0, Math.min(100, state.match + (eff.match || 0)));
+  state.history.push({ ...eff });
+
+  const fb = document.getElementById("feedback");
+  fb.classList.remove("hidden", "warn", "bad");
+  if ((eff.match || 0) >= 5) {
+    fb.textContent = "做得很好！這隻狗感受到你的用心。";
+  } else if ((eff.match || 0) >= 0) {
+    fb.textContent = "還可以，繼續觀察牠的反應。";
+    fb.classList.add("warn");
+  } else {
+    fb.textContent = "牠似乎有點失落或緊張，匹配度下降了。";
+    fb.classList.add("bad");
+  }
+
+  setTimeout(() => {
+    state.sceneIndex++;
+    nextScene();
+  }, 900);
+}
+
+function showReport() {
+  document.getElementById("sim-screen").classList.add("hidden");
+  document.getElementById("report-screen").classList.remove("hidden");
+
+  const total = Math.round(state.match);
+  document.getElementById("total-score").textContent = total;
+  document.getElementById("report-dog").textContent = `${state.dog.emoji} ${state.dog.name}（${state.dog.age}）`;
+
+  let verdict = "";
+  if (total >= 80) verdict = "高度適合，建議可進一步了解領養流程";
+  else if (total >= 60) verdict = "有潛力，建議針對弱項再調整後評估";
+  else verdict = "目前較不匹配，可考慮其他狗隻或先做準備";
+  document.getElementById("verdict").textContent = verdict;
+
+  const metrics = [
+    { label: "個性匹配度", value: Math.min(100, total + 5) },
+    { label: "照顧穩定度", value: Math.max(40, total - 8) },
+    { label: "長期承諾潛力", value: state.dog.type === "senior" ? total : Math.max(50, total - 5) }
+  ];
+  document.getElementById("metrics").innerHTML = metrics.map(m => `
+    <div class="metric">
+      <div class="metric-label"><span>${m.label}</span><span>${m.value}</span></div>
+      <div class="bar"><div class="bar-fill" style="width:${m.value}%;background:${m.value>=70?'var(--good)':m.value>=50?'var(--warn)':'var(--bad)'}"></div></div>
+    </div>
+  `).join("");
+
+  let advice = "<strong>建議：</strong><br>";
+  if (total >= 75) {
+    advice += "你的照顧方式與這隻狗的需求相當契合。領養前可再確認居住環境與長期時間安排。";
+  } else if (state.dog.type === "puppy") {
+    advice += "幼犬需要較多耐心與訓練投入。若平日時間不穩定，可考慮能量較低或已受過基本訓練的成犬。";
+  } else if (state.dog.type === "senior") {
+    advice += "老犬的醫療與照護成本較高，且活力不如年輕狗。若你能接受較安靜的陪伴與固定支出，會是很好的選擇。";
+  } else {
+    advice += "成犬個性已定型。若你偏好高互動或容易訓練的狗，可再看看其他犬隻；若能給牠時間建立信任，也有機會發展出穩定關係。";
+  }
+  document.getElementById("advice").innerHTML = advice;
+}
+
+init();
+</script>
+</body>
+</html>
